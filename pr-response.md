@@ -1,7 +1,12 @@
 # PR Response Doc - CineLog Watchlist Feature
 
 ## AI Usage
-<!-- Fill in at the end — how you used AI tools during this project -->
+I used Claude Code primarily for codebase orientation rather than to draft my design arguments. Specifically:
+- Before writing the deduplication check for Comment 2, I had it walk me through what `add_to_collection` and `AlreadyInCollectionError` did in `services/collection_service.py` (including confirming there was no DB-level unique constraint on `WatchlistEntry`), so I understood the existing pattern before adapting it to `add_to_watchlist`.
+- Before writing the test for Comment 3, I had it explain the fixture structure in `tests/test_collection.py` (the `app`/`sample_user`/`sample_film` fixtures and how `test_add_to_collection_nonexistent_film_raises` was structured) so my new test in `tests/test_watchlist.py` would follow the same conventions.
+- I used it to help execute and verify the `git rebase` workflow for Comment 6, including diagnosing why the rebase silently dropped the `WatchlistEntry` model, and to clean up my commit history into conventional-format commits per CineLog's contribution standards.
+
+My Comment 4 (default visibility) and Comment 5 (sort order) positions were my own reasoning, not AI-drafted; I used the assistant to check my drafts read clearly and to remove stray punctuation, but the underlying arguments and the decision to keep `public=True` and switch to `date_added` sorting were mine.
 
 ## Comment 1 - Rename
 **What I did:** Renamed `save_to_watchlist` to `add_to_watchlist` in `services/watchlist_service.py` and updated the corresponding import and call site in `routes/watchlist/watchlist.py` to match.
@@ -55,11 +60,15 @@ This PR adds a watchlist feature to CineLog, letting a user save films they inte
   - `DELETE /watchlist/<user_id>/remove` — remove a film (body: `{ "film_id": "<uuid>" }`)
 
 ### Design decisions
-These were raised in code review and are documented in detail above:
+
+Two decisions in this PR were judgment calls rather than pure bug fixes, and are worth calling out explicitly:
+
+1. **Default visibility: `public=True`.** A watchlist is a statement of intent ("I plan to watch this"), and the feature's whole purpose is social discovery, letting others see what's on someone's radar, so it defaults to visible rather than requiring users to opt in to a setting most would never find. Full reasoning and the acknowledged privacy tradeoff are under Comment 4 above.
+2. **Sort order: newest-added first.** `get_watchlist` sorts by `date_added` descending instead of alphabetically by title, because a watchlist is an actively-edited list where users care most about what they just added, not where it falls alphabetically. This also brings it in line with how `get_collection` already sorts. Full reasoning is under Comment 5 above.
+
+Other changes made in response to code review, documented in detail above:
 - **Comment 1:** Renamed `save_to_watchlist` to `add_to_watchlist` to match the codebase's `verb_to_noun` naming convention used elsewhere (e.g. `add_to_collection`).
 - **Comment 2:** Added a duplicate check to `add_to_watchlist` so adding the same film twice raises `AlreadyInWatchlistError` instead of silently creating a second row (mirrors `add_to_collection`'s existing pattern; `WatchlistEntry` has no DB-level unique constraint, so this check must live in the service layer).
-- **Comment 4 (default visibility):** `WatchlistEntry.public` defaults to `True`. A watchlist is a public statement of intent meant to drive social discovery (unlike `CollectionEntry`, which has no visibility field and is implicitly private), so defaulting to public serves the feature's purpose without relying on most users to flip a setting they'll never find.
-- **Comment 5 (sort order):** `get_watchlist` sorts by `date_added` descending rather than alphabetically, since a watchlist is an actively-edited list where users care most about what they just added, consistent with how `get_collection` already sorts.
 - **Comment 6 (rebase):** Rebasing onto `origin/main` (which had already migrated `Film` IDs from integer to UUID) silently dropped the `WatchlistEntry` model, since main's `models.py` never had it. Re-added the model with a UUID (`db.String(36)`) `film_id` instead of the pre-migration integer type, and updated stale docstrings/route docs to match.
 - **Bug found while writing manual test steps:** `POST /watchlist/<user_id>/add` didn't catch `FilmNotFoundError` or `AlreadyInWatchlistError`, so both would have surfaced as an unhandled 500 instead of a 404/409, unlike the equivalent `POST /collection/<user_id>/add` route which already handles both. Added the missing `try`/`except` to match.
 
