@@ -15,6 +15,14 @@
 **What I did:** Created `tests/test_watchlist.py` with a test for `add_to_watchlist`, following the same fixture and assertion structure as `test_add_to_collection_nonexistent_film_raises` in `tests/test_collection.py`. The new test, `test_add_to_watchlist_nonexistent_film_raises`, uses the `app` and `sample_user` fixtures and asserts that calling `add_to_watchlist` with a film_id that doesn't exist raises `FilmNotFoundError`.
 **How I verified:** Ran the test with pytest and confirmed it passes (1 passed).
 
+## Bonus - remove_from_watchlist()
+**What I did:** Added `remove_from_watchlist(user_id, film_id)` to `services/watchlist_service.py`, following the same pattern as `remove_from_collection` in `services/collection_service.py`. It looks up the `WatchlistEntry` for the given user and film, raises a new `NotInWatchlistError` if no entry is found, otherwise deletes it and returns `True`. Also added the corresponding `DELETE /watchlist/<user_id>/remove` route in `routes/watchlist/watchlist.py`, mirroring `remove_film` in `routes/collection.py` (returns 404 with an error message on `NotInWatchlistError`).
+**How I verified:** Ran the full test suite to confirm nothing broke, and added `test_remove_from_watchlist_not_present_raises` (see below) which passes.
+
+## Bonus - Second test
+**What edge case:** `test_remove_from_watchlist_not_present_raises` - removing a film that exists in the database but was never added to the user's watchlist. This is a distinct edge case from Comment 3 (adding a film that doesn't exist at all): it exercises the removal path and confirms `remove_from_watchlist` raises `NotInWatchlistError` instead of silently succeeding or throwing an unrelated database error.
+**Why I chose it:** `remove_from_watchlist` is new code with its own failure mode (entry not found vs. film not found), so it needed its own coverage rather than reusing the Comment 3 test's scenario.
+
 ## Comment 4 - Default visibility
 **My position:**
 **Reasoning:**

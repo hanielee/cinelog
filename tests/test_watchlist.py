@@ -6,12 +6,13 @@ Tests for the watchlist service.
 
 import pytest
 from app import create_app, db
-from models import User
+from models import User, Film
 from services.watchlist_service import (
     add_to_watchlist,
+    remove_from_watchlist,
     FilmNotFoundError,
+    NotInWatchlistError,
 )
-
 
 @pytest.fixture
 def app():
@@ -26,7 +27,6 @@ def app():
         db.session.remove()
         db.drop_all()
 
-
 @pytest.fixture
 def sample_user(app):
     """A user to use in tests."""
@@ -36,6 +36,15 @@ def sample_user(app):
         db.session.commit()
         return user.id
 
+
+@pytest.fixture
+def sample_film(app):
+    """A film to use in tests."""
+    with app.app_context():
+        film = Film(title="Paddington 2", year=2017, genre="Comedy")
+        db.session.add(film)
+        db.session.commit()
+        return film.id
 
 # -- Nonexistent film -
 
@@ -49,3 +58,15 @@ def test_add_to_watchlist_nonexistent_film_raises(app, sample_user):
 
         with pytest.raises(FilmNotFoundError):
             add_to_watchlist(user_id=sample_user, film_id=fake_film_id)
+
+
+# -- Remove not-on-watchlist -
+
+def test_remove_from_watchlist_not_present_raises(app, sample_user, sample_film):
+    """
+    Removing a film that is not on the user's watchlist should raise
+    NotInWatchlistError, not silently succeed or raise a different error.
+    """
+    with app.app_context():
+        with pytest.raises(NotInWatchlistError):
+            remove_from_watchlist(user_id=sample_user, film_id=sample_film)
