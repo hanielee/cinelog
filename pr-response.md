@@ -39,4 +39,37 @@
 **How I verified no conflict remains:** Ran the full test suite (`pytest`) and confirmed all 7 tests pass, including the watchlist tests that exercise `add_to_watchlist`, `remove_from_watchlist`, and `get_watchlist` against the UUID-based `Film` model. Also confirmed with `git log --oneline feature/watchlist ^origin/main` that none of the commits unique to this branch are merge commits (my branch was rebased, not merged, onto main).
 
 ## PR Description
-<!-- Written at the end — feature overview, design decisions, manual testing steps -->
+
+### What this feature does
+This PR adds a watchlist feature to CineLog, letting a user save films they intend to watch (as distinct from `CollectionEntry`, which tracks films they've already watched and rated). It introduces:
+
+- A `WatchlistEntry` model (`models.py`) with `user_id`, `film_id`, `date_added`, and a `public` flag for visibility.
+- `add_to_watchlist(user_id, film_id)` — adds a film to a user's watchlist, raising `FilmNotFoundError` if the film doesn't exist and `AlreadyInWatchlistError` if it's already on the watchlist (no silent duplicates).
+- `remove_from_watchlist(user_id, film_id)` — removes a film from the watchlist, raising `NotInWatchlistError` if it isn't present.
+- `get_watchlist(user_id)` — returns all of a user's watchlist entries, sorted by `date_added` descending (most recently added first).
+- REST endpoints in `routes/watchlist/watchlist.py`:
+  - `GET /watchlist/<user_id>` — view a user's watchlist
+  - `POST /watchlist/<user_id>/add` — add a film (body: `{ "film_id": "<uuid>" }`)
+  - `DELETE /watchlist/<user_id>/remove` — remove a film (body: `{ "film_id": "<uuid>" }`)
+
+### Design decisions
+These were raised in code review and are documented in detail above:
+- **Comment 1:** Renamed `save_to_watchlist` to `add_to_watchlist` to match the codebase's `verb_to_noun` naming convention used elsewhere (e.g. `add_to_collection`).
+- **Comment 2:** Added a duplicate check to `add_to_watchlist` so adding the same film twice raises `AlreadyInWatchlistError` instead of silently creating a second row (mirrors `add_to_collection`'s existing pattern; `WatchlistEntry` has no DB-level unique constraint, so this check must live in the service layer).
+- **Comment 4 (default visibility):** `WatchlistEntry.public` defaults to `True`. A watchlist is a public statement of intent meant to drive social discovery (unlike `CollectionEntry`, which has no visibility field and is implicitly private), so defaulting to public serves the feature's purpose without relying on most users to flip a setting they'll never find.
+- **Comment 5 (sort order):** `get_watchlist` sorts by `date_added` descending rather than alphabetically, since a watchlist is an actively-edited list where users care most about what they just added, consistent with how `get_collection` already sorts.
+- **Comment 6 (rebase):** Rebasing onto `origin/main` (which had already migrated `Film` IDs from integer to UUID) silently dropped the `WatchlistEntry` model, since main's `models.py` never had it. Re-added the model with a UUID (`db.String(36)`) `film_id` instead of the pre-migration integer type, and updated stale docstrings/route docs to match.
+- **Bug found while writing manual test steps:** `POST /watchlist/<user_id>/add` didn't catch `FilmNotFoundError` or `AlreadyInWatchlistError`, so both would have surfaced as an unhandled 500 instead of a 404/409, unlike the equivalent `POST /collection/<user_id>/add` route which already handles both. Added the missing `try`/`except` to match.
+
+### Manual testing steps
+1. Start the app and create a user and a film (e.g. via the existing collection endpoints or directly in the database).
+2. `POST /watchlist/<user_id>/add` with `{ "film_id": "<uuid>" }` — expect `201` and the new watchlist entry back.
+3. Repeat step 2 with the same `user_id`/`film_id` — expect `409` with an "already in this user's watchlist" error, not a duplicate entry.
+4. `POST /watchlist/<user_id>/add` with a `film_id` that doesn't exist — expect `404` with a "no film found" error.
+5. `GET /watchlist/<user_id>` — expect the film(s) just added, with the most recently added film listed first.
+6. `DELETE /watchlist/<user_id>/remove` with `{ "film_id": "<uuid>" }` for a film on the watchlist — expect `200` and the entry removed (confirm via another `GET`).
+7. Repeat step 6 for a film not on the watchlist — expect `404` with a "not on this user's watchlist" error.
+8. Run the automated test suite (`pytest`) — all 7 tests should pass, covering the nonexistent-film case, the remove-not-present case, and the newest-first sort order.
+
+### A note on commit history
+This branch was rebased (not merged) onto `origin/main`; the final `git log --oneline` shows no merge commits. Two commits (`added watchlist model and endpoint` and `fix: update film retrieval method to use db.session.get...`) predate my work and were authored by the original contributor of `feature/watchlist` upstream — I left their messages and authorship untouched rather than rewriting someone else's history. Everything from the rename commit onward is mine.
