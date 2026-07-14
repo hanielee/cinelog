@@ -34,9 +34,9 @@
 **Engagement with reviewer's point:** I agree with the reviewer's read on user behavior; most users treat "recently added" as the natural default view of a running list, and I don't think alphabetical serves a use case that outweighs that here (alphabetical would matter more for a large, browsable reference list, which a personal watchlist isn't). I implemented the change in `services/watchlist_service.py` and added `test_get_watchlist_returns_newest_first` (modeled after `test_get_collection_returns_newest_first` in `tests/test_collection.py`) to lock in the new ordering as expected behavior going forward.
 
 ## Comment 6 - Rebase
-**What conflicted:**
-**How I resolved it:**
-**How I verified no conflict remains:**
+**What conflicted:** Ran `git fetch origin` and `git rebase origin/main`. My `feature/watchlist` branch had already been created on top of `origin/main` (which already includes the UUID migration commit), so the rebase itself reported "Successfully rebased" with nothing to replay, and there was no textual merge conflict for git to flag. However, this masked a real problem: `models.py` on `origin/main` does not define `WatchlistEntry` at all (the watchlist feature was never merged there), so after the rebase my branch's `models.py` no longer had the `WatchlistEntry` class, and `services/watchlist_service.py` still referenced it with docstrings describing `film_id` as an integer, a leftover from before the UUID migration. This broke every watchlist test and would have broken the feature at runtime (`ImportError: cannot import name 'WatchlistEntry'`).
+**How I resolved it:** Re-added the `WatchlistEntry` model to `models.py`, using `db.String(36)` for `film_id` (matching the UUID `Film.id` and the pattern already used by `CollectionEntry.film_id`) instead of the old integer type. Updated the stale `film_id (int)` docstrings in `services/watchlist_service.py` and the `Body: { "film_id": <int> }` route docs in `routes/watchlist/watchlist.py` to reflect that film IDs are UUID strings.
+**How I verified no conflict remains:** Ran the full test suite (`pytest`) and confirmed all 7 tests pass, including the watchlist tests that exercise `add_to_watchlist`, `remove_from_watchlist`, and `get_watchlist` against the UUID-based `Film` model. Also confirmed with `git log --oneline feature/watchlist ^origin/main` that none of the commits unique to this branch are merge commits (my branch was rebased, not merged, onto main).
 
 ## PR Description
 <!-- Written at the end — feature overview, design decisions, manual testing steps -->
