@@ -38,6 +38,8 @@
 **How I resolved it:** Re-added the `WatchlistEntry` model to `models.py`, using `db.String(36)` for `film_id` (matching the UUID `Film.id` and the pattern already used by `CollectionEntry.film_id`) instead of the old integer type. Updated the stale `film_id (int)` docstrings in `services/watchlist_service.py` and the `Body: { "film_id": <int> }` route docs in `routes/watchlist/watchlist.py` to reflect that film IDs are UUID strings.
 **How I verified no conflict remains:** Ran the full test suite (`pytest`) and confirmed all 7 tests pass, including the watchlist tests that exercise `add_to_watchlist`, `remove_from_watchlist`, and `get_watchlist` against the UUID-based `Film` model. Also confirmed with `git log --oneline feature/watchlist ^origin/main` that none of the commits unique to this branch are merge commits (my branch was rebased, not merged, onto main).
 
+![git log --oneline showing linear history with conventional commit messages](docs/git-log-screenshot.png)
+
 ## PR Description
 
 ### What this feature does
