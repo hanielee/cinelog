@@ -19,13 +19,15 @@ class NotInWatchlistError(Exception):
     pass
 
 
-def add_to_watchlist(user_id, film_id):
+def add_to_watchlist(user_id, film_id, public=None):
     """
     Save a film to a user's watchlist.
 
     Args:
         user_id (str): UUID of the user.
         film_id (str): UUID of the film.
+        public (bool, optional): Whether the entry is visible to other users.
+            Defaults to the model's default (True) if not specified.
 
     Returns:
         WatchlistEntry: The newly created entry.
@@ -45,8 +47,10 @@ def add_to_watchlist(user_id, film_id):
         raise AlreadyInWatchlistError(
             f"Film '{film_id}' is already in this user's watchlist"
         )
-    
+
     entry = WatchlistEntry(user_id=user_id, film_id=film_id)
+    if public is not None:
+        entry.public = public
     db.session.add(entry)
     db.session.commit()
     return entry

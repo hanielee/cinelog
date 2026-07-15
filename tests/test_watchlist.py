@@ -61,6 +61,26 @@ def test_add_to_watchlist_nonexistent_film_raises(app, sample_user):
             add_to_watchlist(user_id=sample_user, film_id=fake_film_id)
 
 
+# -- public visibility toggle -
+
+def test_add_to_watchlist_public_defaults_true(app, sample_user, sample_film):
+    """
+    Adding a film without specifying `public` should default to True.
+    """
+    with app.app_context():
+        entry = add_to_watchlist(user_id=sample_user, film_id=sample_film)
+        assert entry.public is True
+
+
+def test_add_to_watchlist_public_can_be_set_false(app, sample_user, sample_film):
+    """
+    Callers should be able to explicitly mark a watchlist entry private.
+    """
+    with app.app_context():
+        entry = add_to_watchlist(user_id=sample_user, film_id=sample_film, public=False)
+        assert entry.public is False
+
+
 # -- Remove not-on-watchlist -
 
 def test_remove_from_watchlist_not_present_raises(app, sample_user, sample_film):
